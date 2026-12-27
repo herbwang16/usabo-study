@@ -62,3 +62,14 @@ test('mixed quiz brings back topics due for a mastery check', () => {
   const s = L.derive(w, T(12)); assert.equal(s.topics.find(t => t.topic === 'T1').level, 2)
   assert.ok(L.pickMixed(s, 'T0', 'x').slice(0, 3).every(q => q.id.startsWith('t1')))
 })
+test('hard questions come first, easier ones after a miss', () => {
+  const w = world(); w.questions.forEach((q, i) => { q.level = i % 2 ? 'olympiad' : 'ap' })
+  const lv = data => L.pickFocus(L.derive(data, T(3)), 'T0', 'x').filter(q => q.concept_id === 't0c0').map(q => q.level)
+  assert.deepEqual(lv(w), Array(4).fill('olympiad'))
+  w.attempts = [att('t0c0q1', 1, false)]; assert.deepEqual(lv(w), Array(4).fill('ap'))
+})
+test('mixed quiz leans hard but keeps easier questions', () => {
+  const w = world(4, 80); w.questions.forEach((q, i) => { q.level = i % 2 ? 'olympiad' : 'ap' })
+  const hard = L.pickMixed(L.derive(w, T(3)), 'T0', 'x').filter(q => q.level === 'olympiad').length
+  assert.ok(hard > 28 && hard < 52, String(hard))
+})

@@ -127,7 +127,9 @@ export function pickFocus(s, topic, seed) {
   const groups = {}
   for (const q of shuffle(unseen(s, q => ids.has(q.concept_id) && !shaky.has(q.concept_id)), r)) (groups[q.concept_id] ??= []).push(q)
   const order = Object.keys(groups).sort((a, b) => s.concept[a].acc - s.concept[b].acc || s.cById[a].sort - s.cById[b].sort)
-  return [...extra, ...order.flatMap(id => groups[id].slice(0, 4))]
+  // Hard questions first. After a miss, easier ones on that concept show where the gap is.
+  const rank = id => { const c = s.concept[id], easy = c.n > c.right && c.acc <= .5; return q => (q.level === 'olympiad') === easy ? 1 : 0 }
+  return [...extra, ...order.flatMap(id => { const k = rank(id); return groups[id].sort((a, b) => k(a) - k(b)).slice(0, 4) })]
 }
 
 export function pickMixed(s, avoid, seed) {
@@ -140,7 +142,9 @@ export function pickMixed(s, avoid, seed) {
     const live = Object.keys(pools).filter(a => pools[a].length); if (!live.length) break
     let x = r() * live.reduce((n, a) => n + WEIGHTS[a], 0), a = live[0]
     for (const k of live) { a = k; x -= WEIGHTS[k]; if (x < 0) break }
-    out.push(pools[a].pop())
+    // Lean hard, but keep some easier ones: roughly the Open's own mix.
+    const hard = r() < .65, i = pools[a].findIndex(q => (q.level === 'olympiad') === hard)
+    out.push(...pools[a].splice(Math.max(0, i), 1))
   }
   return out
 }
