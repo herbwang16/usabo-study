@@ -1,0 +1,6 @@
+.env*
+env
+*.pdf
+content/
+.DS_Store
+node_modules/
