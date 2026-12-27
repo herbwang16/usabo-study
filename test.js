@@ -1,0 +1,64 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as L from './js/logic.js'
+const T = (day, h = 12) => new Date(2027, 0, day, h).toISOString()
+let n = 0
+const att = (q, day, correct = true, o = {}) => ({ id: 'a' + String(n++).padStart(5, '0'), question_id: q, correct, chosen: 0, confidence: 'sure', mode: 'focus', ms: 9000, answered_at: T(day), ...o })
+function world(topics = 4, per = 40) {
+  const areas = ['animal', 'cell', 'plant', 'ecology'], concepts = [], questions = []
+  for (let t = 0; t < topics; t++) for (let c = 0; c < 4; c++) { const id = `t${t}c${c}`; concepts.push({ id, topic: 'T' + t, area: areas[t % 4], title: id, sort: concepts.length, refs: [], prereqs: c ? [`t${t}c0`] : [] }); for (let q = 0; q < per / 4; q++) questions.push({ id: `${id}q${q}`, concept_id: id, status: 'live', diagnostic: q === 0 }) }
+  return { concepts, questions, attempts: [], reports: [], mocks: [], settings: {} }
+}
+test('day rolls over at 4am', () => { assert.equal(L.dayKey(T(5, 3)), '2027-01-04'); assert.equal(L.dayKey(T(5, 5)), '2027-01-05') })
+test('week starts Monday', () => assert.equal(L.weekStart('2027-01-03'), '2026-12-28'))
+test('review gaps grow, reset on a miss, and end', () => {
+  assert.equal(L.reviewState([att('q', 1)]), null)
+  assert.equal(L.reviewState([att('q', 1, false)]).due, '2027-01-02')
+  assert.equal(L.reviewState([att('q', 1, false), att('q', 1)]).due, '2027-01-02', 'same-day repeat earns nothing')
+  assert.equal(L.reviewState([att('q', 1, false), att('q', 2)]).due, '2027-01-05')
+  assert.equal(L.reviewState([att('q', 1, false), att('q', 2), att('q', 5, false)]).due, '2027-01-06')
+  assert.equal(L.reviewState([att('q', 1, true, { confidence: 'guess' })]).due, '2027-01-02')
+  assert.equal(L.reviewState([att('q', 1, false), att('q', 2), att('q', 5), att('q', 12), att('q', 26)]), null)
+})
+test('mastery needs two days, a week gap and mixed questions; it can drop', () => {
+  const ten = [...Array(10)].map((_, i) => att('q' + i, i < 5 ? 1 : 2))
+  assert.equal(L.topicProgress(ten.map(a => ({ ...a, answered_at: T(1) }))).level, 1)
+  assert.equal(L.topicProgress(ten).level, 2)
+  const five = (d, ok, mode = 'mixed') => [...Array(5)].map((_, i) => att(`d${d}${i}`, d, ok, { mode }))
+  assert.equal(L.topicProgress([...ten, ...five(4, true)]).level, 2)
+  assert.equal(L.topicProgress([...ten, ...five(9, true, 'focus')]).level, 2)
+  assert.equal(L.topicProgress([...ten, ...five(9, true)]).level, 3)
+  const fell = L.topicProgress([...ten, ...five(9, true), ...five(12, false)]); assert.equal(fell.level, 2); assert.equal(fell.best, 3)
+})
+test('streak forgives two days a week, not three', () => {
+  const on = (...d) => Object.fromEntries(d.map(d => [`2027-01-${String(d).padStart(2, '0')}`, 10]))
+  assert.equal(L.streak(on(4, 5, 8), '2027-01-08').run, 3)
+  assert.equal(L.streak(on(4, 5, 9), '2027-01-09').run, 1)
+  assert.equal(L.streak(on(4, 5), '2027-01-06').run, 2, 'today unfinished does not break it')
+  assert.equal(L.streak({ '2027-01-04': 9 }, '2027-01-04').run, 0)
+  assert.equal(L.streak({}, '2027-01-04').skipsLeft, 2)
+})
+test('plan starts with the diagnostic, then is stable all day', () => {
+  const w = world(); assert.equal(L.plan(w, T(1)).tasks[0].mode, 'diagnostic')
+  w.attempts = w.questions.filter(q => q.diagnostic).map(q => att(q.id, 1, !q.id.startsWith('t0'), { mode: 'diagnostic' }))
+  const p = L.plan(w, T(2)); assert.deepEqual(p.tasks.map(t => t.mode), ['review', 'focus', 'mixed']); assert.equal(p.tasks[1].topic, 'T0')
+  const q = L.queue(w, 'focus', T(2)); assert.equal(q.length, L.FOCUS_N)
+  w.attempts.push(...q.map(x => att(x.id, 2))); const p2 = L.plan(w, T(2, 15))
+  assert.equal(p2.tasks[1].topic, 'T0'); assert.equal(p2.tasks[1].done, p2.tasks[1].goal)
+  assert.ok(L.queue(w, 'mixed', T(2)).every(x => !x.id.startsWith('t0')))
+})
+test('finishing the diagnostic does not swap the plan for an empty one', () => {
+  const w = world(); w.attempts = w.questions.filter(q => q.diagnostic).map(q => att(q.id, 1, true, { mode: 'diagnostic' }))
+  assert.ok(L.plan(w, T(1)).tasks.length)
+})
+test('reported questions disappear', () => { const w = world(); w.reports = [{ question_id: 't0c1q1' }]; assert.ok(!L.derive(w, T(1)).usable.some(q => q.id === 't0c1q1')) })
+test('empty bank does not crash', () => { const w = world(); w.questions = []; assert.deepEqual(L.plan(w, T(1)).tasks, []); assert.equal(L.derive(w, T(1)).achievements.length, 12); assert.ok(!L.derive(w, T(1)).achievements[0].done) })
+test('achievements unlock from evidence', () => {
+  const w = world(); w.attempts = w.questions.slice(0, 50).map((q, i) => att(q.id, 1 + (i % 3)))
+  const a = Object.fromEntries(L.derive(w, T(4)).achievements.map(a => [a.id, a.done])); assert.ok(a.calibrated); assert.ok(a.first); assert.ok(!a.held); assert.ok(!a.baseline)
+})
+test('mixed quiz brings back topics due for a mastery check', () => {
+  const w = world(); w.attempts = w.questions.filter(q => q.id.startsWith('t1')).slice(0, 12).map((q, i) => att(q.id, i < 6 ? 1 : 2))
+  const s = L.derive(w, T(12)); assert.equal(s.topics.find(t => t.topic === 'T1').level, 2)
+  assert.ok(L.pickMixed(s, 'T0', 'x').slice(0, 3).every(q => q.id.startsWith('t1')))
+})
