@@ -1,5 +1,5 @@
-import * as L from './logic.js'
-import * as S from './store.js'
+import * as L from './logic.js?v=ec881304'
+import * as S from './store.js?v=ec881304'
 const $ = document.getElementById('app')
 let data, view = 'home', quiz = null, detail = false
 

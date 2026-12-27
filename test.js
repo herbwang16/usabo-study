@@ -79,3 +79,4 @@ test('diagnostic follows up only where she was wrong or unsure', () => {
   let s = L.derive(w, T(2)); assert.equal(s.diagRest.length, 2); assert.ok(s.diagRest.every(q => q.id.startsWith('t2'))); assert.ok(!s.diagnosticDone)
   w.attempts.push(...s.diagRest.map(q => att(q.id, 2, false, { mode: 'diagnostic' }))); assert.ok(L.derive(w, T(2)).diagnosticDone)
 })
+test('release tags are current (npm run stamp)', async () => { const { stale } = await import('./tools/stamp.js'); assert.deepEqual(stale(), []) })
