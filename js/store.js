@@ -33,7 +33,8 @@ export async function flush() {
   if (busy || demo || !me) return
   busy = true
   try {
-    for (const x of read().filter(x => x.user === me)) {
+    // Re-read each time: answers can arrive while an earlier one is being sent.
+    for (let x; x = read().find(x => x.user === me);) {
       const { error } = await sb.from(x.table).insert(x.row)
       if (error && error.code !== '23505') { console.warn('Will retry saving:', error.message); break }
       write(read().filter(y => y.row.id !== x.row.id))
