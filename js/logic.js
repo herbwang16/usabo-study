@@ -3,7 +3,7 @@ export const DAY = 864e5
 export const WEIGHTS = { animal: 25, cell: 20, genetics: 20, plant: 15, ecology: 10, ethology: 5, biosystematics: 5 }
 export const AREAS = { cell: 'Cell biology', genetics: 'Genetics & evolution', animal: 'Animal body', plant: 'Plants', ecology: 'Ecology', ethology: 'Behavior', biosystematics: 'Diversity of life' }
 export const LEVELS = ['Not started', 'Learning', 'Proficient', 'Mastered']
-export const STREAK_MIN = 10, SKIPS = 2, REVIEW_CAP = 20, FOCUS_N = 12, MIXED_N = 10
+export const STREAK_MIN = 10, SKIPS = 2, REVIEW_CAP = 20, FOCUS_N = 12, MIXED_N = 10, DIAG_N = 25, FOLLOW_CAP = 40
 const GAPS = [1, 3, 7, 14] // ponytail: fixed gaps fit a 9-week horizon; swap in FSRS if she keeps using it after
 
 const pad = n => String(n).padStart(2, '0')
@@ -91,9 +91,24 @@ export function derive({ concepts, questions, attempts, reports = [], mocks = []
   const due = usable.filter(q => byQ[q.id]).map(q => ({ q, r: reviewState(byQ[q.id]) })).filter(x => x.r && x.r.due <= today).sort((a, b) => a.r.due < b.r.due ? -1 : 1).map(x => x.q)
   const s = { today, cById, qById, log, byQ, dayCounts, concept, topics, usable, due, mocks, settings, streak: streak(dayCounts, today) }
   s.diagnostic = usable.filter(q => q.diagnostic)
-  s.diagnosticDone = s.diagnostic.length > 0 && s.diagnostic.every(q => byQ[q.id])
+  s.diagRest = diagnosticRest(s)
+  s.diagnosticDone = s.diagnostic.length > 0 && !s.diagRest.length
   s.achievements = achievements(s)
   return s
+}
+
+// Round 1 asks every flagged question. Round 2 adds up to two more on each topic she missed or was unsure of.
+function diagnosticRest(s) {
+  const round1 = s.diagnostic.filter(q => !s.byQ[q.id]); if (round1.length || !s.diagnostic.length) return shuffle(round1, rng('diag'))
+  const flagged = new Set(s.diagnostic.map(q => q.id)), topicOf = q => s.cById[q.concept_id].topic
+  const extra = s.log.filter(a => a.mode === 'diagnostic' && !flagged.has(a.question_id)), out = []
+  const shaky = s.topics.filter(t => s.diagnostic.some(q => topicOf(q) === t.topic && !(s.byQ[q.id][0].correct && s.byQ[q.id][0].confidence === 'sure')))
+    .sort((a, b) => WEIGHTS[b.area] - WEIGHTS[a.area] || (a.topic < b.topic ? -1 : 1)).slice(0, FOLLOW_CAP / 2)
+  for (const t of shaky) {
+    const got = extra.filter(a => topicOf(s.qById[a.question_id]) === t.topic).length, used = new Set(), pool = shuffle(s.usable.filter(q => !s.byQ[q.id] && topicOf(q) === t.topic), rng('follow' + t.topic)).sort((a, b) => s.concept[a.concept_id].n - s.concept[b.concept_id].n)
+    for (const q of pool) if (got + used.size < 2 && !used.has(q.concept_id)) { used.add(q.concept_id); out.push(q) }
+  }
+  return shuffle(out, rng('diag2'))
 }
 
 // The plan is computed from the log as it stood before today, so it is the same on every device all day.
@@ -101,7 +116,7 @@ export function plan(data, now) {
   const today = dayKey(now), before = derive({ ...data, attempts: data.attempts.filter(a => dayKey(a.answered_at) < today) }, now), cur = derive(data, now)
   const done = m => cur.log.filter(a => a.mode === m && dayKey(a.answered_at) === today).length
   if (!cur.diagnosticDone && cur.diagnostic.length) {
-    const rest = cur.diagnostic.filter(q => !cur.byQ[q.id]), size = Math.min(35, rest.length + done('diagnostic'))
+    const size = Math.min(DIAG_N, cur.diagRest.length + done('diagnostic'))
     return { today, tasks: [{ mode: 'diagnostic', name: 'Find your gaps', goal: size, done: Math.min(size, done('diagnostic')) }], choices: [] }
   }
   const open = t => t.concepts.some(id => before.usable.some(q => q.concept_id === id && !before.byQ[q.id]))
@@ -151,7 +166,7 @@ export function pickMixed(s, avoid, seed) {
 
 export function queue(data, mode, now, topic) {
   const s = derive(data, now), today = s.today
-  if (mode === 'diagnostic') return shuffle(s.diagnostic.filter(q => !s.byQ[q.id]), rng('diag')).slice(0, 35)
+  if (mode === 'diagnostic') { const d = s.log.filter(a => a.mode === 'diagnostic' && dayKey(a.answered_at) === today).length % DIAG_N; return s.diagRest.slice(0, DIAG_N - d) }
   if (mode === 'review') return s.due.slice(0, REVIEW_CAP)
   const p = plan(data, now), t = p.tasks.find(t => t.mode === mode), left = t && (!topic || topic === t.topic) && t.goal > t.done ? t.goal - t.done : mode === 'focus' ? FOCUS_N : MIXED_N
   return (mode === 'focus' ? pickFocus(s, topic || t.topic, today) : pickMixed(s, p.tasks.find(t => t.mode === 'focus')?.topic, today)).slice(0, left)
@@ -172,7 +187,7 @@ function achievements(s) {
   const back = met.some((d, i) => i && [2, 3].includes(daysBetween(met[i - 1], d)))
   const A = (id, name, how, have, need) => ({ id, name, how, have: Math.min(have, need), need, done: have >= need })
   return [
-    A('baseline', 'Baseline Set', 'Finish the gap finder', s.diagnostic.filter(q => s.byQ[q.id]).length, s.diagnostic.length || 1),
+    A('baseline', 'Baseline Set', 'Finish both rounds of the gap finder', s.diagnostic.filter(q => s.byQ[q.id]).length + (s.diagnosticDone ? 1 : 0), s.diagnostic.length + 1),
     A('first', 'First Proficiency', 'Bring one topic to Proficient', at(2), 1),
     A('held', 'Held for a Week', 'Master a topic, a week or more after reaching Proficient', at(3), 1),
     A('weak', 'Weak Spot Closed', 'Bring one of your three weakest starting topics to Proficient', s.diagnosticDone ? s.topics.filter(t => weak.includes(t.topic) && t.best >= 2).length : 0, 1),

@@ -41,6 +41,7 @@ test('streak forgives two days a week, not three', () => {
 test('plan starts with the diagnostic, then is stable all day', () => {
   const w = world(); assert.equal(L.plan(w, T(1)).tasks[0].mode, 'diagnostic')
   w.attempts = w.questions.filter(q => q.diagnostic).map(q => att(q.id, 1, !q.id.startsWith('t0'), { mode: 'diagnostic' }))
+  w.attempts.push(...L.derive(w, T(1)).diagRest.map(q => att(q.id, 1, false, { mode: 'diagnostic' })))
   const p = L.plan(w, T(2)); assert.deepEqual(p.tasks.map(t => t.mode), ['review', 'focus', 'mixed']); assert.equal(p.tasks[1].topic, 'T0')
   const q = L.queue(w, 'focus', T(2)); assert.equal(q.length, L.FOCUS_N)
   w.attempts.push(...q.map(x => att(x.id, 2))); const p2 = L.plan(w, T(2, 15))
@@ -72,4 +73,9 @@ test('mixed quiz leans hard but keeps easier questions', () => {
   const w = world(4, 80); w.questions.forEach((q, i) => { q.level = i % 2 ? 'olympiad' : 'ap' })
   const hard = L.pickMixed(L.derive(w, T(3)), 'T0', 'x').filter(q => q.level === 'olympiad').length
   assert.ok(hard > 28 && hard < 52, String(hard))
+})
+test('diagnostic follows up only where she was wrong or unsure', () => {
+  const w = world(); w.attempts = w.questions.filter(q => q.diagnostic).map(q => att(q.id, 1, !q.id.startsWith('t2'), { mode: 'diagnostic' }))
+  let s = L.derive(w, T(2)); assert.equal(s.diagRest.length, 2); assert.ok(s.diagRest.every(q => q.id.startsWith('t2'))); assert.ok(!s.diagnosticDone)
+  w.attempts.push(...s.diagRest.map(q => att(q.id, 2, false, { mode: 'diagnostic' }))); assert.ok(L.derive(w, T(2)).diagnosticDone)
 })
