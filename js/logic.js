@@ -117,13 +117,13 @@ export function plan(data, now) {
   const done = m => cur.log.filter(a => a.mode === m && dayKey(a.answered_at) === today).length
   if (!cur.diagnosticDone && cur.diagnostic.length) {
     const size = Math.min(DIAG_N, cur.diagRest.length + done('diagnostic'))
-    return { today, tasks: [{ mode: 'diagnostic', name: 'Find your gaps', goal: size, done: Math.min(size, done('diagnostic')) }], choices: [] }
+    return { today, tasks: [{ mode: 'diagnostic', name: 'Diagnostic', goal: size, done: Math.min(size, done('diagnostic')) }], choices: [] }
   }
   const open = t => t.concepts.some(id => before.usable.some(q => q.concept_id === id && !before.byQ[q.id]))
   const choices = before.topics.filter(t => t.level < 3 && open(t)).sort((a, b) => b.need - a.need).slice(0, 3).map(t => t.topic)
   const picked = data.settings?.focus?.[today], focus = choices.includes(picked) ? picked : choices[0]
   const tasks = [], reviews = Math.min(REVIEW_CAP, before.due.length)
-  if (reviews) tasks.push({ mode: 'review', name: 'Bring back old misses', goal: reviews })
+  if (reviews) tasks.push({ mode: 'review', name: 'Questions you missed', goal: reviews })
   if (focus) tasks.push({ mode: 'focus', name: focus, topic: focus, goal: Math.min(FOCUS_N, pickFocus(before, focus, today).length) })
   const mixed = Math.min(MIXED_N, pickMixed(before, focus, today).length)
   if (mixed) tasks.push({ mode: 'mixed', name: 'Mixed quiz', goal: mixed })
@@ -187,17 +187,17 @@ function achievements(s) {
   const back = met.some((d, i) => i && [2, 3].includes(daysBetween(met[i - 1], d)))
   const A = (id, name, how, have, need) => ({ id, name, how, have: Math.min(have, need), need, done: have >= need })
   return [
-    A('baseline', 'Baseline Set', 'Finish both rounds of the gap finder', s.diagnostic.filter(q => s.byQ[q.id]).length + (s.diagnosticDone ? 1 : 0), s.diagnostic.length + 1),
-    A('first', 'First Proficiency', 'Bring one topic to Proficient', at(2), 1),
-    A('held', 'Held for a Week', 'Master a topic, a week or more after reaching Proficient', at(3), 1),
-    A('weak', 'Weak Spot Closed', 'Bring one of your three weakest starting topics to Proficient', s.diagnosticDone ? s.topics.filter(t => weak.includes(t.topic) && t.best >= 2).length : 0, 1),
-    A('fixed', 'Errors Corrected', 'Get 25 missed questions right on 3 separate days each', fixed, 25),
-    A('durable', 'Durable Recall', '26 of 30 right on questions you last saw 14+ days ago', win(gaps, 30, right), 26),
-    A('mixed', 'Mixed Practice', '19 of 25 right in a row of mixed-quiz questions', win(mixed, 25, right), 19),
-    A('calibrated', 'Well Calibrated', '43 of 50 right when you say you are sure', win(sure, 50, right), 43),
-    A('coverage', 'Full Coverage', 'Answer a question in every topic', s.topics.filter(t => t.seen).length, s.topics.length || 1),
-    A('system', 'System Mastered', 'Master every topic in one exam area', Math.round(Math.max(0, ...areas) * 100), 100),
-    A('return', 'Good Return', 'Come back within 2 days of a missed day', +back, 1),
-    A('rehearsed', 'Exam Rehearsed', 'Log 3 timed past papers', s.mocks.length, 3),
+    A('baseline', 'Diagnostic done', 'Finish both rounds of the diagnostic', s.diagnostic.filter(q => s.byQ[q.id]).length + (s.diagnosticDone ? 1 : 0), s.diagnostic.length + 1),
+    A('first', 'First topic', 'Get a topic to Proficient', at(2), 1),
+    A('held', 'First mastered topic', 'Get a topic to Mastered', at(3), 1),
+    A('weak', 'Comeback', 'Get one of your three weakest topics from the diagnostic to Proficient', s.diagnosticDone ? s.topics.filter(t => weak.includes(t.topic) && t.best >= 2).length : 0, 1),
+    A('fixed', '25 mistakes fixed', 'Get 25 questions you missed right on 3 different days each', fixed, 25),
+    A('durable', 'Long memory', "Get 26 of 30 right on questions you haven't seen for 2 weeks", win(gaps, 30, right), 26),
+    A('mixed', 'All mixed up', 'Get 19 of 25 mixed quiz questions right', win(mixed, 25, right), 19),
+    A('calibrated', 'Sure thing', "Get 43 of 50 right when you say you're sure", win(sure, 50, right), 43),
+    A('coverage', 'Every topic', 'Answer a question in every topic', s.topics.filter(t => t.seen).length, s.topics.length || 1),
+    A('system', 'Whole area', 'Master every topic in one exam area', Math.round(Math.max(0, ...areas) * 100), 100),
+    A('return', 'Welcome back', 'Come back within 2 days of missing a day', +back, 1),
+    A('rehearsed', 'Three papers', 'Log 3 past papers', s.mocks.length, 3),
   ]
 }

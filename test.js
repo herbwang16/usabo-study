@@ -80,3 +80,4 @@ test('diagnostic follows up only where she was wrong or unsure', () => {
   w.attempts.push(...s.diagRest.map(q => att(q.id, 2, false, { mode: 'diagnostic' }))); assert.ok(L.derive(w, T(2)).diagnosticDone)
 })
 test('release tags are current (npm run stamp)', async () => { const { stale } = await import('./tools/stamp.js'); assert.deepEqual(stale(), []) })
+test('every app file parses', async () => { const { execFileSync } = await import('node:child_process'); for (const f of ['app', 'store', 'logic', 'demo', 'config']) execFileSync(process.execPath, ['--check', `js/${f}.js`], { stdio: 'pipe' }) })
