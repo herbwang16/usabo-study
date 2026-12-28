@@ -172,6 +172,18 @@ export function queue(data, mode, now, topic) {
   return (mode === 'focus' ? pickFocus(s, topic || t.topic, today) : pickMixed(s, p.tasks.find(t => t.mode === 'focus')?.topic, today)).slice(0, left)
 }
 
+// A set is { mode, topic, ids, at }, saved in settings so any device can pick it up. What's done comes from the log.
+export function setState(data, set) {
+  const s = derive(data, Date.now()), ok = new Set(s.usable.map(q => q.id)), first = {}
+  for (const a of s.log) if (new Date(a.answered_at) >= new Date(set.at) && set.ids.includes(a.question_id)) first[a.question_id] ??= a
+  const done = Object.values(first)
+  return { done, answered: done.map(a => s.qById[a.question_id]), left: set.ids.filter(id => ok.has(id) && !first[id]).map(id => s.qById[id]) }
+}
+export function openSet(data, now) {
+  const set = data.settings?.set; if (!set || dayKey(set.at) !== dayKey(now)) return null
+  const { done, left } = setState(data, set); return done.length && left.length ? { ...set, left: left.length } : null
+}
+
 function achievements(s) {
   const at = n => s.topics.filter(t => t.best >= n).length
   const days = l => new Set(l.filter(a => a.correct).map(a => dayKey(a.answered_at))).size

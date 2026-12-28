@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=280fc662'
-import * as S from './store.js?v=280fc662'
+import * as L from './logic.js?v=734b2ec8'
+import * as S from './store.js?v=734b2ec8'
 const $ = document.getElementById('app')
 let data, view = 'home', quiz = null, detail = false
 
@@ -35,9 +35,9 @@ function home() {
   const s = L.derive(data, Date.now())
   if (data.role === 'viewer') return overview(s)
   const p = L.plan(data, Date.now()), goal = p.tasks.reduce((n, t) => n + t.goal, 0), done = p.tasks.reduce((n, t) => n + t.done, 0), next = p.tasks.find(t => t.done < t.goal), f = p.tasks.find(t => t.mode === 'focus'), diag = p.tasks[0]?.mode === 'diagnostic'
-  const more = diag && !next && s.diagRest.length, round2 = diag && s.diagnostic.every(q => s.byQ[q.id])
-  shell(html`<header class="hero"><div class="grow"><h1>${!goal ? 'No questions yet' : next ? done ? `${goal - done} questions left today` : `${goal} questions today` : 'Done for today'}</h1>${diag && (next || more) ? html`<p>Diagnostic, round ${round2 ? 2 : 1} of 2</p>` : ''}
-    <div class="segs" aria-hidden="true">${p.tasks.map(t => html`<span style="flex:${t.goal}"><i style="width:${100 * t.done / t.goal}%"></i></span>`)}</div>${next || more ? html`<button class="btn go" data-start="${next ? next.mode : 'diagnostic'}">${next ? done ? 'Continue' : 'Start' : 'Do another set'}</button>` : ''}</div>${axo(next ? 'happy' : goal ? 'sleep' : 'think')}</header>
+  const more = diag && !next && s.diagRest.length, open = L.openSet(data, Date.now()), same = open && next && open.mode === next.mode && open.topic === next.topic, round2 = diag && s.diagnostic.every(q => s.byQ[q.id])
+  shell(html`<header class="hero"><div class="grow"><h1>${!goal ? 'No questions yet' : next ? done ? `${goal - done} questions left today` : `${goal} questions today` : open ? `${open.left} left in this set` : 'Done for today'}</h1>${diag && (next || more) ? html`<p>Diagnostic, round ${round2 ? 2 : 1} of 2</p>` : ''}
+    <div class="segs" aria-hidden="true">${p.tasks.map(t => html`<span style="flex:${t.goal}"><i style="width:${100 * t.done / t.goal}%"></i></span>`)}</div>${next || more || open ? html`<button class="btn go" data-start="${next ? next.mode : open ? open.mode : 'diagnostic'}" data-for="${next ? '' : open?.topic}">${next ? done || same ? 'Continue' : 'Start' : open ? 'Continue' : 'Do another set'}</button>` : ''}${open && next && !same ? html`<p><button class="btn" data-start="${open.mode}" data-for="${open.topic}">Continue ${open.topic || 'your last set'}, ${open.left} left</button></p>` : ''}</div>${axo(next ? 'happy' : goal ? 'sleep' : 'think')}</header>
     <div class="two"><div class="stack-l">${p.tasks.length ? html`<section><h2>Today</h2><ol class="steps">${p.tasks.map((t, i) => html`<li class="${t.done >= t.goal ? 'on' : t === next ? 'now' : ''}"><span class="n">${t.done >= t.goal ? icon('check') : i + 1}</span><b class="grow">${t.name}</b><span class="num">${t.done}/${t.goal}</span></li>`)}</ol>
     ${f && !f.done && p.choices.length > 1 ? html`<p class="small soft" style="margin:16px 0 8px">Or work on a different topic:</p><div class="chips">${p.choices.map(c => html`<button class="chip" data-focus="${c}" aria-pressed="${c === f.topic}">${c}</button>`)}</div>` : ''}</section>` : ''}${streakCard(s)}${goalCard(s)}</div>${areaBars(s)}</div>`)
 }
@@ -73,8 +73,19 @@ function papers(msg) {
 }
 
 function start(mode, topic) {
-  const qs = L.queue(data, mode, Date.now(), topic); if (!qs.length) return render()
-  quiz = { mode, qs, i: 0, right: 0, before: L.derive(data, Date.now()) }; ask()
+  const now = Date.now(); let set = L.openSet(data, now)
+  if (mode === 'focus') topic ||= L.plan(data, now).tasks.find(t => t.mode === 'focus')?.topic
+  if (!set || set.mode !== mode || set.topic !== topic) {
+    const ids = L.queue(data, mode, now, topic).map(q => q.id); if (!ids.length) return render()
+    save({ set: set = { mode, topic, ids, at: new Date(now).toISOString() } })
+  }
+  resume(set)
+}
+// Rebuilds the quiz from the log, so answers given on another device count here too.
+function resume(set, from) {
+  const { done, answered, left } = L.setState(data, set), at = new Date(set.at)
+  quiz = { set, mode: set.mode, qs: [...answered, ...left], i: done.length, from: from ?? done.length, right: done.filter(a => a.correct).length, before: L.derive({ ...data, attempts: data.attempts.filter(a => new Date(a.answered_at) < at) }, Date.now()) }
+  if (left.length) ask(); else finish()
 }
 function ask() { const q = quiz.qs[quiz.i]; Object.assign(quiz, { q, order: L.shuffle([0, 1, 2, 3, 4], Math.random), pick: null, conf: null, asking: null, t0: performance.now() }); drawQuiz(); scrollTo(0, 0) }
 function drawQuiz() {
@@ -91,10 +102,10 @@ function answer(conf, reason) {
   const { q, pick } = quiz, row = { id: crypto.randomUUID(), question_id: q.id, chosen: pick, correct: pick === q.answer, confidence: conf, mode: quiz.mode, reason: (reason || '').slice(0, 1000), ms: Math.min(36e5, Math.round(performance.now() - quiz.t0)), answered_at: new Date().toISOString() }
   data.attempts.push(row); S.add('attempts', row); quiz.conf = conf; quiz.asking = null; quiz.right += row.correct; drawQuiz()
 }
-function next() { quiz.reported = false; quiz.i++; if (quiz.i < quiz.qs.length) ask(); else finish() }
+const next = () => resume(quiz.set, quiz.from)
 function finish() {
   const b = quiz.before, s = L.derive(data, Date.now()), n = quiz.i + (quiz.conf && quiz.i < quiz.qs.length ? 1 : 0)
-  if (!n) { quiz = null; return render() }
+  if (n === quiz.from) { quiz = null; return render() }
   const moved = s.topics.filter(t => t.seen > b.topics.find(x => x.topic === t.topic).seen).map(t => [b.topics.find(x => x.topic === t.topic), t]).sort((x, y) => (y[1].level - y[0].level) - (x[1].level - x[0].level)).slice(0, 6)
   const won = s.achievements.filter((a, i) => a.done && !b.achievements[i].done), right = quiz.right, back = quiz.mode === 'review' ? right : 0; quiz = null
   show(html`<main class="quiz stack" style="padding-bottom:120px"><section class="hero"><div class="grow"><h1>${right} of ${n} right</h1>${right < n ? html`<p>You'll see the ones you missed again, starting tomorrow.</p>` : ''}</div>${axo(right / n >= .5 ? 'happy' : 'think')}</section>
@@ -106,11 +117,12 @@ function login(msg) {
   show(html`<form class="login stack" id="login">${axo()}<h1>Axo</h1><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label>${msg ? html`<p class="err" role="alert">${msg}</p>` : ''}<button class="btn go">Sign in</button></form>`)
 }
 function render() { ({ home, map, awards, papers })[view]() }
-async function setting(patch) { data.settings = { ...data.settings, ...patch }; render(); try { await S.saveSettings(data.settings) } catch (e) { console.warn('Setting not saved:', e.message) } }
+async function save(patch) { data.settings = { ...data.settings, ...patch }; try { await S.saveSettings(data.settings) } catch (e) { console.warn('Setting not saved:', e.message) } }
+function setting(patch) { save(patch); render() }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.closest('dialog')) return; const d = b.dataset
-  if (d.go) { view = d.go; render(); scrollTo(0, 0) } else if (d.start) start(d.start); else if (d.topic) topicSheet(d.topic)
+  if (d.go) { view = d.go; render(); scrollTo(0, 0) } else if (d.start) start(d.start, d.for || undefined); else if (d.topic) topicSheet(d.topic)
   else if (d.pick !== undefined) { quiz.pick = +d.pick; drawQuiz() } else if (d.conf) answer(d.conf); else if ('noreason' in d) answer(quiz.asking, "(can't explain)"); else if ('next' in d) next(); else if ('quit' in d) finish()
   else if (d.focus) setting({ focus: { [L.dayKey(Date.now())]: d.focus } }); else if (d.goal) setting({ goal: { week: L.weekStart(L.dayKey(Date.now())), id: d.goal } })
   else if ('detail' in d) { detail = !detail; render() }
@@ -124,7 +136,16 @@ document.addEventListener('submit', async e => {
   else { const row = { id: crypto.randomUUID(), paper: f.paper, score: +f.score, out_of: +f.out_of, taken_on: f.taken_on, by_area: {} }; try { if (row.score > row.out_of) throw new Error('The score is higher than the total.'); await S.addMock(row); data.mocks.push(row); papers() } catch (x) { papers('Not saved: ' + x.message) } }
 })
 // Pick up answers from her other device when the app comes back into view.
-document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && data && !quiz && !S.demo && !document.querySelector('dialog') && view !== 'papers') { try { const d = await S.load(); if (!quiz) { data = d; render() } } catch { } } })
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible' || !data || S.demo || document.querySelector('dialog') || (!quiz && view === 'papers')) return
+  try {
+    const d = await S.load()
+    // Keep anything she did while this was loading.
+    for (const k of ['attempts', 'reports']) { const ids = new Set(d[k].map(r => r.id)); d[k].push(...data[k].filter(r => !ids.has(r.id))) }
+    if (data.settings.set?.at > (d.settings.set?.at || '')) d.settings.set = data.settings.set
+    data = d
+    if (!quiz) render(); else if (!quiz.conf && !L.setState(data, quiz.set).left.some(q => q.id === quiz.q.id)) resume(quiz.set, quiz.from)
+  } catch { }
+})
 async function boot() {
   try { if (!await S.session()) return login(); data = await S.load(); render() }
   catch (e) { show(html`<div class="login stack" style="max-width:360px;margin:20vh auto;padding:18px"><h1>Couldn't load</h1><p>${e.message}</p><a href="./">Try again</a></div>`) }

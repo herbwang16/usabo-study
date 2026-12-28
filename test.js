@@ -79,5 +79,12 @@ test('diagnostic follows up only where she was wrong or unsure', () => {
   let s = L.derive(w, T(2)); assert.equal(s.diagRest.length, 2); assert.ok(s.diagRest.every(q => q.id.startsWith('t2'))); assert.ok(!s.diagnosticDone)
   w.attempts.push(...s.diagRest.map(q => att(q.id, 2, false, { mode: 'diagnostic' }))); assert.ok(L.derive(w, T(2)).diagnosticDone)
 })
+test('a set picks up on another device where it stopped', () => {
+  const w = world(), ids = L.queue(w, 'mixed', T(3)).map(q => q.id); w.settings = { set: { mode: 'mixed', ids, at: T(3) } }
+  assert.equal(L.openSet(w, T(3)), null, 'not started yet')
+  w.attempts = [att(ids[0], 2), att(ids[0], 3, false, { answered_at: T(3, 13) }), att(ids[1], 3, true, { answered_at: T(3, 13).replace('Z', '+00:00') })]
+  const st = L.setState(w, w.settings.set); assert.deepEqual(st.left.map(q => q.id), ids.slice(2)); assert.equal(st.done.filter(a => a.correct).length, 1)
+  assert.equal(L.openSet(w, T(3, 14)).left, ids.length - 2); assert.equal(L.openSet(w, T(4)), null)
+})
 test('release tags are current (npm run stamp)', async () => { const { stale } = await import('./tools/stamp.js'); assert.deepEqual(stale(), []) })
 test('every app file parses', async () => { const { execFileSync } = await import('node:child_process'); for (const f of ['app', 'store', 'logic', 'demo', 'config']) execFileSync(process.execPath, ['--check', `js/${f}.js`], { stdio: 'pipe' }) })
