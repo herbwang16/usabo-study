@@ -1,7 +1,14 @@
-import * as L from './logic.js?v=734b2ec8'
-import * as S from './store.js?v=734b2ec8'
+import * as L from './logic.js?v=b0c46885'
+import * as S from './store.js?v=b0c46885'
 const $ = document.getElementById('app')
-let data, view = 'home', quiz = null, detail = false
+let data, full, who, view = 'home', quiz = null, detail = false
+// The viewer looks at one student at a time.
+function pickStudent(d) {
+  if (d.role !== 'viewer') return d
+  full = d; if (!d.students.some(p => p.user_id === who)) who = d.students[0]?.user_id
+  const own = l => l.filter(r => r.user_id === who)
+  return { ...d, attempts: own(d.attempts), reports: own(d.reports), mocks: own(d.mocks), settings: own(d.allSettings)[0]?.data || {}, name: d.students.find(p => p.user_id === who)?.name || 'Student' }
+}
 
 // html`` escapes every value unless it is itself html`` output.
 class Raw { constructor(s) { this.s = s } }
@@ -18,10 +25,10 @@ const show = (h, focus) => { $.innerHTML = h.s; if (focus) $.querySelector(focus
 
 function shell(body) {
   const tabs = [['home', data.role === 'viewer' ? 'Overview' : 'Today'], ['map', 'Topics'], ['awards', 'Awards'], ['papers', 'Papers']]
-  show(html`<main class="shell">${S.demo ? html`<p class="note">This is a demo. Nothing you do is saved.</p>` : ''}${S.pending() ? html`<p class="note">You have ${S.pending()} unsynced ${S.pending() === 1 ? 'answer' : 'answers'}. They'll sync when you're online.</p>` : ''}${body}</main><nav aria-label="Main">${tabs.map(([k, n]) => html`<button data-go="${k}" aria-current="${k === view ? 'page' : 'false'}">${icon(k)}${n}</button>`)}</nav>`)
+  show(html`<main class="shell">${S.demo ? html`<p class="note">This is a demo. Nothing you do is saved.</p>` : ''}${S.pending() ? html`<p class="note">You have ${S.pending()} unsynced ${S.pending() === 1 ? 'answer' : 'answers'}. They'll sync when you're online.</p>` : ''}${data.students?.length > 1 && data.role === 'viewer' ? html`<div class="chips" style="margin-bottom:20px">${data.students.map(p => html`<button class="chip" data-who="${p.user_id}" aria-pressed="${p.user_id === who}">${p.name || 'Student'}</button>`)}</div>` : ''}${body}</main><nav aria-label="Main">${tabs.map(([k, n]) => html`<button data-go="${k}" aria-current="${k === view ? 'page' : 'false'}">${icon(k)}${n}</button>`)}</nav>`)
 }
 const week = s => { const w = L.weekStart(s.today); return html`<div class="week">${'MTWTFSS'.split('').map((d, i) => { const k = L.addDays(w, i); return html`<span class="${(s.dayCounts[k] || 0) >= L.STREAK_MIN ? 'on' : ''} ${k === s.today ? 'now' : ''}"><b></b>${d}</span>` })}</div>` }
-const streakCard = s => html`<section class="streak"><div class="flame num">${s.streak.run}</div><div class="grow"><h2>day streak</h2><p class="soft small">${s.streak.today >= L.STREAK_MIN ? '' : `${data.role === 'viewer' ? 'She needs' : 'Answer'} ${L.STREAK_MIN - s.streak.today} more today to ${s.streak.run ? 'keep' : 'start'} ${data.role === 'viewer' ? 'the' : 'your'} streak. `}${data.role === 'viewer' ? 'She has' : 'You have'} ${s.streak.skipsLeft} ${s.streak.skipsLeft === 1 ? 'skip' : 'skips'} left this week.</p></div>${week(s)}</section>`
+const streakCard = s => html`<section class="streak"><div class="flame num">${s.streak.run}</div><div class="grow"><h2>day streak</h2><p class="soft small">${s.streak.today >= L.STREAK_MIN ? '' : `${data.role === 'viewer' ? data.name + ' needs' : 'Answer'} ${L.STREAK_MIN - s.streak.today} more today to ${s.streak.run ? 'keep' : 'start'} ${data.role === 'viewer' ? 'the' : 'your'} streak. `}${data.role === 'viewer' ? data.name + ' has' : 'You have'} ${s.streak.skipsLeft} ${s.streak.skipsLeft === 1 ? 'skip' : 'skips'} left this week.</p></div>${week(s)}</section>`
 // Row height is the area's share of the exam; fill is how much of it she has.
 const areaBars = s => html`<section><h2 style="margin-bottom:12px">Exam areas</h2><div class="scale">${Object.keys(L.AREAS).sort((a, b) => L.WEIGHTS[b] - L.WEIGHTS[a]).map(a => { const t = s.topics.filter(t => t.area === a); return t.length ? html`<button data-go="map" style="--c:var(--${a});height:${26 + L.WEIGHTS[a] * 1.7}px"><i style="width:${Math.round(100 * t.reduce((n, t) => n + (t.level >= 2 ? 1 : frac(t) * .8), 0) / t.length)}%"></i><b>${L.AREAS[a]}</b><span class="num">${t.filter(t => t.level >= 2).length} of ${t.length} proficient</span></button>` : '' })}</div></section>`
 const GOALS = { mixed: ['Finish 3 mixed quizzes', 3], plans: ['Study on 5 days', 5], topics: ['Get 2 topics to Proficient', 2] }
@@ -125,7 +132,7 @@ document.addEventListener('click', e => {
   if (d.go) { view = d.go; render(); scrollTo(0, 0) } else if (d.start) start(d.start, d.for || undefined); else if (d.topic) topicSheet(d.topic)
   else if (d.pick !== undefined) { quiz.pick = +d.pick; drawQuiz() } else if (d.conf) answer(d.conf); else if ('noreason' in d) answer(quiz.asking, "(can't explain)"); else if ('next' in d) next(); else if ('quit' in d) finish()
   else if (d.focus) setting({ focus: { [L.dayKey(Date.now())]: d.focus } }); else if (d.goal) setting({ goal: { week: L.weekStart(L.dayKey(Date.now())), id: d.goal } })
-  else if ('detail' in d) { detail = !detail; render() }
+  else if (d.who) { who = d.who; data = pickStudent(full); render() } else if ('detail' in d) { detail = !detail; render() }
   else if ('report' in d && !quiz.reported) { const note = prompt("What's wrong with it? (optional)"); if (note === null) return; const row = { id: crypto.randomUUID(), question_id: quiz.q.id, note: note.slice(0, 2000) }; data.reports.push(row); S.add('reports', row); quiz.reported = true; drawQuiz() }
 })
 document.addEventListener('keydown', e => { if (!quiz || quiz.conf || quiz.asking || e.metaKey || e.ctrlKey || e.altKey) return; const i = 'abcde'.indexOf(e.key.toLowerCase()); if (e.key.length === 1 && i >= 0) { quiz.pick = quiz.order[i]; drawQuiz() } })
@@ -138,7 +145,7 @@ document.addEventListener('submit', async e => {
 // Pick up answers from her other device when the app comes back into view.
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible' || !data || S.demo || document.querySelector('dialog') || (!quiz && view === 'papers')) return
   try {
-    const d = await S.load()
+    const d = pickStudent(await S.load())
     // Keep anything she did while this was loading.
     for (const k of ['attempts', 'reports']) { const ids = new Set(d[k].map(r => r.id)); d[k].push(...data[k].filter(r => !ids.has(r.id))) }
     if (data.settings.set?.at > (d.settings.set?.at || '')) d.settings.set = data.settings.set
@@ -147,7 +154,7 @@ document.addEventListener('visibilitychange', async () => { if (document.visibil
   } catch { }
 })
 async function boot() {
-  try { if (!await S.session()) return login(); data = await S.load(); render() }
+  try { if (!await S.session()) return login(); data = pickStudent(await S.load()); render() }
   catch (e) { show(html`<div class="login stack" style="max-width:360px;margin:20vh auto;padding:18px"><h1>Couldn't load</h1><p>${e.message}</p><a href="./">Try again</a></div>`) }
 }
 boot()

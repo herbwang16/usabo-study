@@ -1,4 +1,4 @@
-import { URL, KEY } from './config.js?v=734b2ec8'
+import { URL, KEY } from './config.js?v=b0c46885'
 export const demo = new URLSearchParams(location.search).has('demo')
 const sb = demo ? null : window.supabase.createClient(URL, KEY)
 const BOX = 'outbox-v1', read = () => { try { return JSON.parse(localStorage.getItem(BOX)) || [] } catch { return [] } }, write = l => localStorage.setItem(BOX, JSON.stringify(l))
@@ -17,13 +17,13 @@ export async function signIn(email, password) { const { error } = await sb.auth.
 export const signOut = () => sb.auth.signOut()
 
 export async function load() {
-  if (demo) return (await import('./demo.js?v=734b2ec8')).data()
+  if (demo) return (await import('./demo.js?v=b0c46885')).data()
   await flush()
   const [profiles, concepts, questions, attempts, reports, mocks, settings] = await Promise.all([all('profiles', 'user_id'), all('concepts', 'sort'), all('questions', 'id'), all('attempts', 'id'), all('reports', 'id'), all('mocks', 'taken_on'), all('settings', 'user_id')])
   const role = profiles.find(p => p.user_id === me)?.role
   if (!role) throw new Error("This account doesn't have access yet.")
   const waiting = t => read().filter(x => x.table === t && x.user === me).map(x => x.row).filter(r => !({ attempts, reports })[t].some(y => y.id === r.id))
-  return { role, concepts, questions, attempts: [...attempts, ...waiting('attempts')], reports: [...reports, ...waiting('reports')], mocks, settings: settings[0]?.data || {} }
+  return { role, concepts, questions, attempts: [...attempts, ...waiting('attempts')], reports: [...reports, ...waiting('reports')], mocks, settings: settings.find(x => x.user_id === me)?.data || {}, students: profiles.filter(p => p.role === 'student'), allSettings: settings }
 }
 
 // Answers go to the outbox first, so a dropped connection never loses one.
