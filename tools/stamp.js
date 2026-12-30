@@ -2,7 +2,7 @@
 // Run `npm run stamp` before committing; the tests fail if it was forgotten.
 import { readFileSync as read, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-const files = ['index.html', 'js/app.js', 'js/store.js', 'js/demo.js', 'js/logic.js', 'js/config.js', 'style.css']
+const files = ['index.html', 'js/app.js', 'js/store.js', 'js/demo.js', 'js/logic.js', 'js/reader.js', 'js/config.js', 'style.css']
 const bare = s => s.replace(/\?v=[0-9a-f]{8}/g, '')
 const text = files.map(f => [f, bare(read(new URL('../' + f, import.meta.url), 'utf8'))])
 const v = createHash('sha256').update(JSON.stringify(text)).digest('hex').slice(0, 8)

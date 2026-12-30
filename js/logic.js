@@ -213,3 +213,12 @@ function achievements(s) {
     A('rehearsed', 'Three papers', 'Log 3 past papers', s.mocks.length, 3),
   ]
 }
+
+// A book's PDF has extra pages before page 1. The nearest page we have both numbers for gives the shift.
+const nearest = (concepts, book, key, n) => concepts.flatMap(c => c.refs).filter(r => r.book === book && +r.page && r.pdf).reduce((a, r) => !a || Math.abs(r[key] - n) < Math.abs(a[key] - n) ? r : a, null)
+export const toPdf = (concepts, book, n) => { const r = nearest(concepts, book, 'page', n); return r ? n + r.pdf - r.page : n }
+export const toPrinted = (concepts, book, n) => { const r = nearest(concepts, book, 'pdf', n); return r ? n - r.pdf + +r.page : n }
+export function refPage(concepts, ref) {
+  const m = /^(Campbell|Griffiths|Raven|Costanzo) (PDF )?p\. (D-)?(\d+)/.exec(ref); if (!m) return null
+  return { book: m[1], page: m[2] ? +m[4] : m[3] ? 1389 + +m[4] : toPdf(concepts, m[1], +m[4]) } // Campbell's Appendix D starts on PDF page 1390
+}

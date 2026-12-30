@@ -1,5 +1,5 @@
 // Fake data for ?demo. Real questions live in the database.
-import { AREAS } from './logic.js?v=06737c2f'
+import { AREAS } from './logic.js?v=ca9ac9e7'
 export function data() {
   const concepts = [], questions = [], attempts = [], names = { cell: ['Membranes and transport', 'Enzymes and energy', 'Cell signaling'], genetics: ['Mendelian genetics', 'Population genetics'], animal: ['Kidney and osmoregulation', 'Circulation', 'Hormones', 'Immunity'], plant: ['Plant transport', 'Plant hormones and responses'], ecology: ['Population ecology'], ethology: ['Behavior: causes and learning'], biosystematics: ['Phylogenetics'] }
   let n = 0

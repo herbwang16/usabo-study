@@ -1,4 +1,4 @@
-import { URL, KEY } from './config.js?v=06737c2f'
+import { URL, KEY } from './config.js?v=ca9ac9e7'
 export const demo = new URLSearchParams(location.search).has('demo')
 const sb = demo ? null : window.supabase.createClient(URL, KEY)
 const BOX = 'outbox-v1', read = () => { try { return JSON.parse(localStorage.getItem(BOX)) || [] } catch { return [] } }, write = l => localStorage.setItem(BOX, JSON.stringify(l))
@@ -17,7 +17,7 @@ export async function signIn(email, password) { const { error } = await sb.auth.
 export const signOut = () => sb.auth.signOut()
 
 export async function load() {
-  if (demo) return (await import('./demo.js?v=06737c2f')).data()
+  if (demo) return (await import('./demo.js?v=ca9ac9e7')).data()
   await flush()
   const [profiles, concepts, questions, attempts, reports, mocks, settings] = await Promise.all([all('profiles', 'user_id'), all('concepts', 'sort'), all('questions', 'id'), all('attempts', 'id'), all('reports', 'id'), all('mocks', 'taken_on'), all('settings', 'user_id')])
   const role = profiles.find(p => p.user_id === me)?.role

@@ -88,6 +88,11 @@ test('diagnostic follows up on every weak topic before any second question', () 
   }
   assert.deepEqual(run(5), [5, 10, 2]); assert.deepEqual(run(30), [30, 40, 2]); assert.deepEqual(run(45), [45, 45, 1])
 })
+test('book references open the right PDF page', () => {
+  const c = [{ refs: [{ book: 'Campbell', page: '131', pdf: 180 }] }, { refs: [{ book: 'Costanzo', page: '10', pdf: 18 }] }, { refs: [{ book: 'Costanzo', page: '402', pdf: 406 }] }], at = r => L.refPage(c, r)?.page
+  assert.equal(at('Campbell p. 1001'), 1050); assert.equal(at('Campbell p. D-3'), 1392); assert.equal(at('Costanzo p. 42'), 50); assert.equal(at('Costanzo p. 409'), 413); assert.equal(at('Costanzo PDF p. 77'), 77)
+  assert.equal(L.refPage(c, 'Sample, p. 1'), null); assert.equal(L.toPrinted(c, 'Campbell', 1050), 1001); assert.equal(L.toPdf([], 'Notes', 5), 5)
+})
 test('a set picks up on another device where it stopped', () => {
   const w = world(), ids = L.queue(w, 'mixed', T(3)).map(q => q.id); w.settings = { set: { mode: 'mixed', ids, at: T(3) } }
   assert.equal(L.openSet(w, T(3)), null, 'not started yet')
@@ -96,4 +101,4 @@ test('a set picks up on another device where it stopped', () => {
   assert.equal(L.openSet(w, T(3, 14)).left, ids.length - 2); assert.equal(L.openSet(w, T(4)), null)
 })
 test('release tags are current (npm run stamp)', async () => { const { stale } = await import('./tools/stamp.js'); assert.deepEqual(stale(), []) })
-test('every app file parses', async () => { const { execFileSync } = await import('node:child_process'); for (const f of ['app', 'store', 'logic', 'demo', 'config']) execFileSync(process.execPath, ['--check', `js/${f}.js`], { stdio: 'pipe' }) })
+test('every app file parses', async () => { const { execFileSync } = await import('node:child_process'); for (const f of ['app', 'store', 'logic', 'reader', 'demo', 'config']) execFileSync(process.execPath, ['--check', `js/${f}.js`], { stdio: 'pipe' }) })
