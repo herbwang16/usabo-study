@@ -79,6 +79,15 @@ test('diagnostic follows up only where she was wrong or unsure', () => {
   let s = L.derive(w, T(2)); assert.equal(s.diagRest.length, 2); assert.ok(s.diagRest.every(q => q.id.startsWith('t2'))); assert.ok(!s.diagnosticDone)
   w.attempts.push(...s.diagRest.map(q => att(q.id, 2, false, { mode: 'diagnostic' }))); assert.ok(L.derive(w, T(2)).diagnosticDone)
 })
+test('diagnostic follows up on every weak topic before any second question', () => {
+  const run = topics => {
+    const w = world(topics); w.attempts = w.questions.filter(q => q.id.endsWith('c0q0')).map(q => att(q.id, 1, false, { mode: 'diagnostic' })); w.questions.forEach(q => { q.diagnostic = q.id.endsWith('c0q0') })
+    const n = {}; let total = 0
+    for (let s = L.derive(w, T(2)); s.diagRest.length; s = L.derive(w, T(2))) { const q = s.diagRest[0], t = s.cById[q.concept_id].topic; n[t] = (n[t] || 0) + 1; total++; w.attempts.push(att(q.id, 2, false, { mode: 'diagnostic' })) }
+    return [Object.keys(n).length, total, Math.max(...Object.values(n))]
+  }
+  assert.deepEqual(run(5), [5, 10, 2]); assert.deepEqual(run(30), [30, 40, 2]); assert.deepEqual(run(45), [45, 45, 1])
+})
 test('a set picks up on another device where it stopped', () => {
   const w = world(), ids = L.queue(w, 'mixed', T(3)).map(q => q.id); w.settings = { set: { mode: 'mixed', ids, at: T(3) } }
   assert.equal(L.openSet(w, T(3)), null, 'not started yet')

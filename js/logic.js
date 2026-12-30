@@ -97,16 +97,16 @@ export function derive({ concepts, questions, attempts, reports = [], mocks = []
   return s
 }
 
-// Round 1 asks every flagged question. Round 2 adds up to two more on each topic she missed or was unsure of.
+// Round 1 asks every flagged question. Round 2 follows up once on every topic missed or not sure of, then a second time on the heaviest topics up to FOLLOW_CAP.
 function diagnosticRest(s) {
   const round1 = s.diagnostic.filter(q => !s.byQ[q.id]); if (round1.length || !s.diagnostic.length) return shuffle(round1, rng('diag'))
   const flagged = new Set(s.diagnostic.map(q => q.id)), topicOf = q => s.cById[q.concept_id].topic
   const extra = s.log.filter(a => a.mode === 'diagnostic' && !flagged.has(a.question_id)), out = []
   const shaky = s.topics.filter(t => s.diagnostic.some(q => topicOf(q) === t.topic && !(s.byQ[q.id][0].correct && s.byQ[q.id][0].confidence === 'sure')))
-    .sort((a, b) => WEIGHTS[b.area] - WEIGHTS[a.area] || (a.topic < b.topic ? -1 : 1)).slice(0, FOLLOW_CAP / 2)
-  for (const t of shaky) {
-    const got = extra.filter(a => topicOf(s.qById[a.question_id]) === t.topic).length, used = new Set(), pool = shuffle(s.usable.filter(q => !s.byQ[q.id] && topicOf(q) === t.topic), rng('follow' + t.topic)).sort((a, b) => s.concept[a.concept_id].n - s.concept[b.concept_id].n)
-    for (const q of pool) if (got + used.size < 2 && !used.has(q.concept_id)) { used.add(q.concept_id); out.push(q) }
+    .sort((a, b) => WEIGHTS[b.area] - WEIGHTS[a.area] || (a.topic < b.topic ? -1 : 1))
+  for (const [i, t] of shaky.entries()) {
+    const want = i < FOLLOW_CAP - shaky.length ? 2 : 1, got = extra.filter(a => topicOf(s.qById[a.question_id]) === t.topic).length, used = new Set(), pool = shuffle(s.usable.filter(q => !s.byQ[q.id] && topicOf(q) === t.topic), rng('follow' + t.topic)).sort((a, b) => s.concept[a.concept_id].n - s.concept[b.concept_id].n)
+    for (const q of pool) if (got + used.size < want && !used.has(q.concept_id)) { used.add(q.concept_id); out.push(q) }
   }
   return shuffle(out, rng('diag2'))
 }

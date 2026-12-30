@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=b0c46885'
-import * as S from './store.js?v=b0c46885'
+import * as L from './logic.js?v=06737c2f'
+import * as S from './store.js?v=06737c2f'
 const $ = document.getElementById('app')
 let data, full, who, view = 'home', quiz = null, detail = false
 // The viewer looks at one student at a time.
